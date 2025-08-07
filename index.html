@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>自动循环滚动照片墙 · 20张限定</title>
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box}
+        body{
+            font-family:'Microsoft YaHei',sans-serif;
+            background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);
+            height:100vh;overflow:hidden;
+        }
+        .container{
+            height:100vh;display:flex;flex-direction:column;
+        }
+        .header{
+            text-align:center;
+            padding:20px;
+            background:rgba(255,255,255,.1);
+            backdrop-filter:blur(10px);
+            color:#fff;
+            z-index:100;
+        }
+        .header h1{font-size:2.5em;margin-bottom:10px}
+        .upload-section{
+            text-align:center;
+            padding:20px;
+            z-index:100;
+        }
+        .upload-btn{
+            background:rgba(255,255,255,.2);
+            color:#fff;
+            padding:12px 30px;
+            border:2px solid #fff;
+            border-radius:25px;
+            font-size:16px;
+            cursor:pointer;
+            transition:all .3s;
+            backdrop-filter:blur(10px);
+        }
+        .upload-btn:hover{background:rgba(255,255,255,.3);transform:translateY(-2px)}
+        .counter{
+            position:fixed;
+            top:20px;
+            right:20px;
+            background:rgba(0,0,0,.5);
+            color:#fff;
+            padding:10px 20px;
+            border-radius:20px;
+            font-size:14px;
+            z-index:100;
+        }
+        .slider-container{
+            flex:1;
+            position:relative;
+            overflow:hidden;
+            margin:20px 0;
+        }
+        .slider-track{
+            display:flex;
+            gap:20px;
+            align-items:center;
+            height:100%;
+            width:fit-content;
+            animation:scrollLeft 25s linear infinite;
+            padding:0 20px;
+        }
+        .slider-track:hover{animation-play-state:paused}
+        @keyframes scrollLeft{
+            0%{transform:translateX(0)}
+            100%{transform:translateX(-50%)}
+        }
+        .frame{
+            flex:0 0 300px;
+            height:400px;
+            background:#fff;
+            border:15px solid #8B4513;
+            border-radius:10px;
+            box-shadow:0 10px 30px rgba(0,0,0,.3);
+            position:relative;
+            overflow:hidden;
+            transition:transform .3s;
+        }
+        .frame:hover{transform:scale(1.05)}
+        .frame-inner{
+            position:absolute;
+            top:10px;left:10px;right:10px;bottom:10px;
+            background:#f8f9fa;
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            overflow:hidden;
+        }
+        .photo{width:100%;height:100%;object-fit:cover}
+        .delete-btn{
+            position:absolute;
+            top:10px;
+            right:10px;
+            background:rgba(231,76,60,.8);
+            color:#fff;
+            border:none;
+            border-radius:50%;
+            width:30px;
+            height:30px;
+            cursor:pointer;
+            display:none;
+            font-size:16px;
+            z-index:10;
+        }
+        .frame:hover .delete-btn{display:block}
+        .speed-control{
+            position:fixed;
+            top:70px;
+            right:20px;
+            background:rgba(0,0,0,.5);
+            color:#fff;
+            padding:10px;
+            border-radius:10px;
+            z-index:100;
+        }
+        .speed-control input{width:100px}
+        @media(max-width:768px){
+            .frame{flex:0 0 250px;height:350px}
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📸 自动循环滚动照片墙</h1>
+            <p>上传即自动添加相框 · 20张上限</p>
+        </div>
+
+        <div class="upload-section">
+            <input type="file" id="fileInput" accept="image/*" multiple style="display:none">
+            <button class="upload-btn" onclick="document.getElementById('fileInput').click()">
+                📁 上传照片（剩余<span id="remain">20</span>张）
+            </button>
+        </div>
+
+        <div class="counter" id="counter">0 / 20</div>
+
+        <div class="speed-control">
+            <label>速度</label>
+            <input type="range" id="speedRange" min="10" max="60" value="25" oninput="setSpeed(this.value)">
+            <span id="speedValue">25s</span>
+        </div>
+
+        <div class="slider-container">
+            <div class="slider-track" id="sliderTrack"></div>
+        </div>
+    </div>
+
+    <script>
+        const MAX = 20;
+        let photos = [];
+        const track = document.getElementById('sliderTrack');
+        const counter = document.getElementById('counter');
+        const remainSpan = document.getElementById('remain');
+
+        // 创建相框
+        function createFrame(src){
+            const frame = document.createElement('div');
+            frame.className = 'frame';
+            frame.innerHTML = `
+                <div class="frame-inner">
+                    <img class="photo" src="${src}">
+                </div>
+                <button class="delete-btn" onclick="removeFrame(this)">×</button>
+            `;
+            return frame;
+        }
+
+        // 更新计数
+        function updateCounter(){
+            counter.textContent = `${photos.length} / ${MAX}`;
+            remainSpan.textContent = MAX - photos.length;
+        }
+
+        // 重建轨道
+        function rebuildTrack(){
+            track.innerHTML = '';
+            const frames = photos.map(src => createFrame(src));
+            frames.forEach(f=>track.appendChild(f));
+            // 复制一份做无缝循环
+            frames.forEach(f=>track.appendChild(f.cloneNode(true)));
+        }
+
+        // 上传处理
+        document.getElementById('fileInput').addEventListener('change', e=>{
+            const files = Array.from(e.target.files).slice(0, MAX - photos.length);
+            files.forEach(file=>{
+                const reader = new FileReader();
+                reader.onload = ev=>{
+                    photos.push(ev.target.result);
+                    localStorage.setItem('photos', JSON.stringify(photos));
+                    updateCounter();
+                    rebuildTrack();
+                };
+                reader.readAsDataURL(file);
+            });
+            e.target.value = '';
+        });
+
+        // 删除照片
+        function removeFrame(btn){
+            if(!confirm('确定删除这张照片吗？')) return;
+            const index = Array.from(track.children).indexOf(btn.parentElement) % photos.length;
+            photos.splice(index,1);
+            localStorage.setItem('photos', JSON.stringify(photos));
+            updateCounter();
+            rebuildTrack();
+        }
+
+        // 速度调节
+        function setSpeed(s){
+            document.getElementById('speedValue').textContent = s + 's';
+            track.style.animationDuration = s + 's';
+        }
+
+        // 初始化
+        (()=>{
+            const saved = JSON.parse(localStorage.getItem('photos') || '[]');
+            photos = saved.slice(0, MAX);
+            updateCounter();
+            rebuildTrack();
+        })();
+    </script>
+</body>
+</html>
